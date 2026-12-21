@@ -17,7 +17,7 @@ def _payment_amount(text: str):
         payee = re.search(r"\bPaid to\b([^\n]*(?:\n[^\n]*){0,3})", text, re.I)
         if payee:
             block = re.split(r"Payment Details|Debited from|Transaction ID|UTR\b",payee[1],flags=re.I)[0]
-            match = re.search(r"(?<!\S)[~%=₹][ \t]*(" + NUMBER + r")[ \t]*$", block, re.M)
+            match = re.search(r"(?<!\S)(?:[~%=₹]|र[ंँु]?)[ \t]*(" + NUMBER + r")[ \t]*$", block, re.M)
             if match:
                 return match[1].replace(",", ""), "INR"
 

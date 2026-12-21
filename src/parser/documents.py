@@ -148,7 +148,10 @@ def _retry_amount(image, text, rows, amount_reader, dark):
                 scaled = ImageOps.expand(crop.resize((crop.width*2,crop.height*2),Image.Resampling.LANCZOS),border=16,fill=255)
                 # Hindi OCR recognizes the rupee glyph directly; English models
                 # often confuse it with punctuation, digits or foreign currencies.
+                large = ImageOps.expand(crop.resize((crop.width*3,crop.height*3),Image.Resampling.LANCZOS),border=16,fill=255)
+                contrast = scaled.point(lambda v:0 if v<165 else 255)
                 candidates.extend([(natural,7,True,"hin"),(scaled,7,True,"hin"),
+                                   (contrast,7,True,None),(large,7,True,None),
                                    (natural,7,True,None),(scaled,7,True,None)])
             break
     candidates.append((normalized, 11, False, None))
