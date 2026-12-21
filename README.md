@@ -22,8 +22,8 @@ The organizer can restrict an event to a private list of accepted paper IDs. Dup
 Docker includes Tesseract and the Python dependencies. Run these commands in a terminal with Git and Docker Compose installed.
 
 ```bash
-git clone https://github.com/Hardikgupta1709/Trustnet-Submissions-Form.git
-cd Trustnet-Submissions-Form
+git clone https://github.com/Hardikgupta1709/paperdesk.git
+cd paperdesk
 cp .env.example .env
 ```
 
