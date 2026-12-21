@@ -77,7 +77,7 @@ def ocr_image(image: Image.Image) -> str:
     return _tesseract(image)
 
 
-def _tesseract(image: Image.Image, *, boxes=False) -> str:
+def _tesseract(image: Image.Image, *, boxes=False, psm=6, timeout=25) -> str:
     if not ocr_available():
         raise DocumentError("OCR is unavailable on this server. Enter details manually.")
     with TemporaryDirectory() as temp:
@@ -85,9 +85,9 @@ def _tesseract(image: Image.Image, *, boxes=False) -> str:
         image.save(path)
         try:
             completed = subprocess.run(
-                [os.getenv("TESSERACT_CMD", "tesseract"), str(path), "stdout", "-l", os.getenv("OCR_LANGUAGE", "eng"), "--psm", "6",
+                [os.getenv("TESSERACT_CMD", "tesseract"), str(path), "stdout", "-l", os.getenv("OCR_LANGUAGE", "eng"), "--psm", str(psm),
                  *(["tsv"] if boxes else [])],
-                capture_output=True, text=True, timeout=25, check=True,
+                capture_output=True, text=True, timeout=timeout, check=True,
             )
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
             raise DocumentError("OCR could not read this document. Enter details manually.") from exc
@@ -111,13 +111,57 @@ def _sbi_badge(image, box):
     return True
 
 
-def _receipt_ocr(image: Image.Image) -> str:
+def _retry_amount(image, text, rows, amount_reader, dark):
+    """Recover difficult currency glyphs without replacing other parsed fields."""
+    if not amount_reader:
+        return text
+    amount, currency = amount_reader(text)
+    if amount and currency:
+        return text
+    gray = ImageOps.grayscale(image)
+    normalized = ImageOps.autocontrast(ImageOps.invert(gray) if dark else gray)
+    candidates = []
+    # Indian payment screenshots often put the amount in a separate right-hand
+    # column beside the payee. Re-read that small region at higher resolution.
+    if rows and re.search(r"\b(?:PhonePe|UPI)\b",text,re.I) and re.search(r"\bUTR\b",text,re.I):
+        lines = [" ".join(word for word, _ in row) for row in rows]
+        for index, line in enumerate(lines[:-1]):
+            if not re.search(r"\bPaid to\b",line,re.I):
+                continue
+            row = rows[index+1]
+            if not row or re.search(r"Payment Details|Debited from|Transaction ID|UTR|@",lines[index+1],re.I):
+                break
+            top = min(box[1] for _,box in row)
+            bottom = max(box[1]+box[3] for _,box in row)
+            height = bottom-top
+            if 0 < height < image.height*.10:
+                # Only the far right of the payee line, not the debit/UTR row.
+                crop = normalized.crop((int(image.width*.75),max(0,top-height//2),image.width,min(image.height,bottom+height//2)))
+                crop = ImageOps.expand(crop.resize((crop.width*3,crop.height*3),Image.Resampling.LANCZOS),border=16,fill=255)
+                candidates.extend([(crop,7,True),(crop.point(lambda x: 0 if x<165 else 255),7,True)])
+            break
+    candidates.append((normalized, 11, False))
+    for variant, psm, isolated in candidates:
+        try:
+            retry = _tesseract(variant,psm=psm,timeout=8)
+        except DocumentError:
+            continue
+        if isolated:
+            # Require a currency-like token, not a bare number, in the crop.
+            retry = "PhonePe\nPaid to\n" + retry + "\nUTR: 000000000000"
+        candidate_amount, candidate_currency = amount_reader(retry)
+        if candidate_amount and candidate_currency and (not amount or amount == candidate_amount):
+            return "Amount: " + candidate_currency + " " + candidate_amount + "\n" + text
+    return text
+
+
+def _receipt_ocr(image: Image.Image, amount_reader=None) -> str:
     # Light type on coloured headers can disappear during automatic binarization.
     # Preserve the original resolution of phone screenshots for thin glyphs.
     image.thumbnail((3000, 3000))
     gray = ImageOps.grayscale(image)
     if sum(gray.histogram()[:90]) < gray.width * gray.height * 0.5:
-        return ocr_image(image)
+        return _retry_amount(image, ocr_image(image), [], amount_reader, False)
     ink = gray.point(lambda v: 0 if v > 128 else 255)
     rows = {}
     for line in _tesseract(ink, boxes=True).splitlines():
@@ -128,12 +172,12 @@ def _receipt_ocr(image: Image.Image) -> str:
     lines = [" ".join(word for word, _ in row) for row in rows.values()]
     text = "\n".join(lines)
     if not re.search(r"\b(?:UTR|transaction|amount|paid|payment|UPI|total)\b", text, re.I):
-        return ocr_image(image)
+        return _retry_amount(image, ocr_image(image), [], amount_reader, True)
     for index, row in enumerate(rows.values()):
         if (index and len(row) >= 2 and "debited from" in lines[index-1].lower()
                 and re.fullmatch(r"[xX*•]{3,}\d{3,6}", row[1][0]) and _sbi_badge(image, row[0][1])):
             lines[index] = "SBI " + lines[index]
-    return "\n".join(lines)
+    return _retry_amount(image, "\n".join(lines), list(rows.values()), amount_reader, True)
 
 
 def render_page(page) -> Image.Image:
@@ -143,7 +187,7 @@ def render_page(page) -> Image.Image:
     return Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
 
 
-def receipt_text(data: bytes, pipeline=None) -> tuple[str, str]:
+def receipt_text(data: bytes, pipeline=None, amount_reader=None) -> tuple[str, str]:
     if data.startswith(b"%PDF-"):
         with open_pdf(data, receipt=True) as doc:
             if pipeline: pipeline.move("pdf_text")
@@ -153,14 +197,14 @@ def receipt_text(data: bytes, pipeline=None) -> tuple[str, str]:
             scanned=[i for i, value in enumerate(parts) if len(value.strip()) < 30][:2]
             if scanned and pipeline: pipeline.move("ocr")
             for index in scanned:
-                parts[index] = _receipt_ocr(render_page(doc[index]))
+                parts[index] = _receipt_ocr(render_page(doc[index]), amount_reader)
                 method = "PDF text + OCR"
             return "\n".join(parts), method
     image, _ = load_image(data)
     if pipeline:
         pipeline.move("image_decode")
         pipeline.move("ocr")
-    return _receipt_ocr(image), "Tesseract OCR"
+    return _receipt_ocr(image, amount_reader), "Tesseract OCR"
 
 
 def clean_lines(text: str) -> list[str]:

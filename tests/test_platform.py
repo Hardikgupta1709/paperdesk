@@ -16,10 +16,10 @@ import httpx
 from PIL import Image, ImageDraw, ImageFont
 
 from server import create_app
-from src.parser.documents import DocumentError, ocr_available, _sbi_badge
+from src.parser.documents import DocumentError, ocr_available, _sbi_badge, _retry_amount
 from src.parser.email_extractor import find_emails
 from src.parser.grobid_client import extract_metadata_from_tei
-from src.parser.image_extractor import extract_payment_details, extract_receipt
+from src.parser.image_extractor import extract_payment_details, extract_receipt, _payment_amount
 from src.parser.paper import extract_paper, header_title, possible_authors
 
 PASSWORD="test-organizer-secret"
@@ -72,6 +72,39 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(title,"A PRACTICAL APPROACH TO SCIENTIFIC DOCUMENT EXTRACTION")
         self.assertEqual(possible_authors(lines,end),["Jane A. Researcher","John Q. Author"])
 
+    @patch.dict(os.environ, {"GROBID_URL": ""})
+    def test_multiline_paper_with_affiliation_markers(self):
+        with fitz.open() as doc:
+            page=doc.new_page()
+            for y, value, size in [
+                (70,"A study of document",20),
+                (95,"extraction from academic papers",20),
+                (125,"Jane Doe 1 and John Smith 2 *",12),
+                (150,"1*Department of Engineering, Example University",11),
+                (165,"Jaipur, Rajasthan, 303007, India.",11),
+                (185,"jane@example.org",11),
+                (205,"Abstract: A synthetic research abstract.",11),
+                (225,"Keywords: extraction, documents",11),
+            ]:
+                page.insert_text((50,y),value,fontsize=size)
+            result=extract_paper(doc.tobytes())
+        self.assertEqual(result["authors"],["Jane Doe","John Smith"])
+        self.assertEqual(result["title"],"A study of document extraction from academic papers")
+        self.assertEqual(result["affiliations"],["Department of Engineering, Example University Jaipur, Rajasthan, 303007, India."])
+        self.assertEqual(result["pipeline"][-1],"complete")
+
+    def test_receipt_retry_reads_payee_not_debit_account(self):
+        image=Image.new("RGB",(1000,1600),"black")
+        text="PhonePe\nPaid to\nExample Shop 250\nDebited from\nXXXX1234 250\nUTR: 123456789012"
+        rows=[[("Paid",(100,100,40,20)),("to",(150,100,20,20))],
+              [("Example",(100,140,100,25)),("Shop",(210,140,50,25)),("250",(800,140,60,25))]]
+        with patch("src.parser.documents._tesseract",return_value="~50") as read:
+            recovered=_retry_amount(image,text,rows,_payment_amount,True)
+        self.assertEqual(_payment_amount(recovered),("50","INR"))
+        self.assertEqual(read.call_args.kwargs["psm"],7)
+        with patch("src.parser.documents._tesseract",return_value="250"):
+            self.assertEqual(_retry_amount(image,text,rows,_payment_amount,True),text)
+
     def test_tei(self):
         xml='<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt><title>Test</title></titleStmt><sourceDesc><biblStruct><analytic><author><persName><forename>Jane</forename><surname>Doe</surname></persName><affiliation><orgName>University</orgName></affiliation></author></analytic></biblStruct></sourceDesc></fileDesc></teiHeader></TEI>'
         result=extract_metadata_from_tei(xml)
@@ -90,6 +123,7 @@ class ParserTests(unittest.TestCase):
             b"<text><body>Full manuscript text</body></text></TEI>",
         ]
         result = extract_paper(paper)
+        self.assertTrue(post.call_args.args[0].endswith("/api/processHeaderDocument"))
         self.assertEqual(post.call_args.kwargs["files"]["input"], ("paper.pdf", paper, "application/pdf"))
         self.assertEqual(result["title"], "Header title")
         self.assertNotIn("body_text", result)

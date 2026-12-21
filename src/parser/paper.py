@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
+import logging
 
 from .documents import clean_lines, open_pdf, ocr_available, ocr_image, render_page, DocumentError
 from .email_extractor import find_emails
 from .workflow import Pipeline, PAPER
 from .grobid_client import parse_pdf_with_grobid, extract_metadata_from_tei
+
+logger = logging.getLogger(__name__)
 
 BANNER = re.compile(r"working paper series|^proceedings of|^arxiv[: ]|^preprint$|^research article$|^conference paper$|^journal of|^copyright", re.I)
 NON_AUTHOR = re.compile(r"\b(university|institute|college|department|laboratory|national|bureau|school|research|working|paper|abstract|keywords|introduction|conference|journal|street|avenue|copyright|performance|analysis|system|method|learning|trading|report|press|volume|issue|received|accepted|march|january|february|april|may|june|july|august|september|october|november|december)\b|@|https?://",re.I)
@@ -29,6 +33,17 @@ def header_title(lines):
     return title[:350],end
 
 
+def _header_key(value):
+    # PDF libraries can insert different spaces between glyphs or ligatures.
+    return re.sub(r"[^\w]", "", unicodedata.normalize("NFKC", value).casefold())
+
+
+def _strip_author_markers(value):
+    # Affiliation footnotes may be adjacent, separated by spaces or superscript.
+    value = unicodedata.normalize("NFKC", value)
+    return re.sub(r"(?<=[^\W\d_])\s*(?:[0-9]+(?:\s*[,–-]\s*[0-9]+)*(?:\s*[*†‡]+)?|[*†‡]+)(?=\s*(?:[,;]|\band\b|&|$))", "", value, flags=re.I)
+
+
 def possible_authors(lines, end):
     if end<0:
         return []
@@ -37,7 +52,7 @@ def possible_authors(lines, end):
         if NON_AUTHOR.search(line) or re.match(r"^(?:\d|https?://)",line,re.I):
             break
         group=[]
-        for part in re.split(r"[,;]|\s+and\s+|\s+&\s+",line):
+        for part in re.split(r"[,;]|\s+and\s+|\s+&\s+",_strip_author_markers(line)):
             part=re.sub(r"[\d*†‡]+$","",part.strip()).strip()
             words=part.split()
             if not 2<=len(words)<=6 or len(part)>100:
@@ -98,17 +113,30 @@ def local_metadata(data: bytes, pipeline=None) -> dict:
         authors = [item.strip() for item in re.split(r";|\band\b", raw_author) if item.strip()]
         if not authors:
             # Locate the end of the actual title before trying plausible author lines.
-            if title and title.casefold()!=fallback_title.casefold():
+            if title:
+                normalized_title = _header_key(title)
                 for index,line in enumerate(lines[:12]):
-                    if len(line)>7 and line.casefold() in title.casefold():
+                    key = _header_key(line)
+                    if len(key)>7 and key in normalized_title:
                         title_end=index
             authors=possible_authors(lines,title_end)
             if authors:
                 warnings.append("Author names inferred from the document header; review carefully.")
-        affiliations = list(dict.fromkeys(line for line in lines[:20] if re.search(r"\b(university|institute|college|department|laboratory|school of|bureau of)\b", line, re.I) and len(line) < 220))
+        affiliations = []
+        for index, line in enumerate(lines[:20]):
+            if not re.search(r"\b(university|institute|college|department|laboratory|school of|bureau of)\b", line, re.I) or len(line)>=220:
+                continue
+            value = re.sub(r"^[\d*†‡]+\s*", "", line)
+            # Wrapped postal/campus lines belong to the preceding affiliation.
+            if index+1<len(lines):
+                following=lines[index+1]
+                if "," in following and len(following)<140 and not re.search(r"@|\b(?:author|abstract|keywords|university|department|institute)\b", following,re.I) and re.search(r"\d{4,}|,\s*[A-Z][a-z]+\s*[,.]?$", following):
+                    value += " " + following
+            affiliations.append(value)
+        affiliations = list(dict.fromkeys(affiliations))
         abstract = re.search(r"\babstract\s*[:—–-]?\s*(.+?)(?=\n\s*(?:keywords|index terms|introduction|1\s*[.])\b|\Z)", text, re.I | re.S)
         keywords = re.search(r"\b(?:keywords|index terms)\s*[:—–-]?\s*([^\n]+)", text, re.I)
-        result = {"title": title or "", "authors": authors, "emails": find_emails(text),
+        result = {"title": re.sub(r"\s+", " ", title).strip() if title else "", "authors": authors, "emails": find_emails(text),
                   "affiliations": affiliations, "abstract": re.sub(r"\s+", " ", abstract.group(1)).strip()[:4000] if abstract else "",
                   "keywords": [s.strip() for s in re.split(r"[,;]", keywords.group(1)) if s.strip()] if keywords else [],
                   "publication_date": "", "source": source, "warnings": warnings}
@@ -140,7 +168,8 @@ def extract_paper(data: bytes, allow_grobid: bool = True) -> dict:
         pipeline.move("grobid")
         try:
             primary = grobid_metadata(data, url)
-        except Exception:
+        except Exception as exc:
+            logger.warning("GROBID extraction failed (%s); using local parser", type(exc).__name__)
             warning = "GROBID is unavailable. Used local extraction."
         if all(primary.get(key) for key in PAPER_FIELDS):
             pipeline.move("complete")
@@ -162,7 +191,7 @@ def extract_paper(data: bytes, allow_grobid: bool = True) -> dict:
             result["warnings"] = [w for w in result["warnings"] if not w.startswith("Author names")]
     if warning:
         result["warnings"].append(warning)
-    partial = result["warnings"] or not all(result.get(key) for key in PAPER_FIELDS)
+    partial = not all(result.get(key) for key in PAPER_FIELDS)
     pipeline.move("partial" if partial else "complete")
     result["pipeline"] = pipeline.history
     return result

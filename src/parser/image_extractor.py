@@ -90,7 +90,7 @@ def extract_payment_details(text: str) -> dict:
 def extract_receipt(data: bytes) -> dict:
     pipeline=Pipeline(RECEIPT)
     try:
-        text, source = receipt_text(data,pipeline)
+        text, source = receipt_text(data,pipeline,_payment_amount)
         pipeline.move("extract_fields")
         details = extract_payment_details(text)
     except Exception:

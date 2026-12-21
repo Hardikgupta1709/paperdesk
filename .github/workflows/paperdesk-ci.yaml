@@ -24,3 +24,4 @@ jobs:
         run: |
           docker run --rm paperdesk-test python -c 'from server import create_app; create_app()'
           docker run --rm paperdesk-test python main.py frontend/samples/sample-paper.pdf
+          docker run --rm -v "$PWD/tests:/app/tests:ro" paperdesk-test python -m unittest discover -s tests -v

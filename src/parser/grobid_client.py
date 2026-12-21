@@ -9,7 +9,7 @@ MAX_TEI_BYTES=10*1024*1024
 NS={"tei":"http://www.tei-c.org/ns/1.0"}
 
 def parse_pdf_with_grobid(data: bytes, grobid_server: str, max_retries: int=3)->str:
-    url=grobid_server.rstrip("/")+"/api/processFulltextDocument"
+    url=grobid_server.rstrip("/")+"/api/processHeaderDocument"
     last=None
     attempts=max(1,min(max_retries,3))
     machine=Pipeline(RETRY,"idle")
