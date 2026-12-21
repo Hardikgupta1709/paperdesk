@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Paperdesk</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/workflow.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Paperdesk home"><span class="brand-mark" aria-hidden="true">P<span>.</span></span>paperdesk</a>
+      <button id="menu" class="icon-button" type="button" aria-label="Navigation" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true"><use href="/assets/lucide.svg#Menu"/></svg></button>
+      <nav id="navigation" aria-label="Main navigation">
+        <a href="/" data-route="/events"><svg aria-hidden="true"><use href="/assets/lucide.svg#CalendarDays"/></svg>Events</a>
+        <a href="/status" data-route="/status"><svg aria-hidden="true"><use href="/assets/lucide.svg#Search"/></svg>Track submission</a>
+        <a href="/registration?view=tools" data-route="/tools"><svg aria-hidden="true"><use href="/assets/lucide.svg#ScanText"/></svg>Document tools</a>
+        <a class="organizer" href="/admin" data-route="/admin">Organizer portal<svg aria-hidden="true"><use href="/assets/lucide.svg#ArrowUpRight"/></svg></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"><p class="muted">Loading…</p></main>
+  <footer><span>Paperdesk</span><div><span id="service-indicator" class="status-dot" aria-hidden="true"></span><span id="service-status" role="status">Checking connection…</span></div></footer>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

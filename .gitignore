@@ -1,6 +1,3 @@
-# Create correct .gitignore
-cat > .gitignore << 'EOF'
-# Credentials & Secrets - TOP PRIORITY
 *.json
 !package.json
 !tsconfig.json
@@ -9,40 +6,34 @@ client_secret.json
 service-account*.json
 credentials.json
 *-credentials.json
-echo ".env" >> .gitignore
-
-# OAuth Tokens
 *.pickle
-.streamlit/*.pickle
-.streamlit/secrets.toml
-.streamlit/drive_token.pickle
-.streamlit/google_token.pickle
-
-# Environment
+.streamlit/
 .env
-.env.local
+.env.*
+!.env.example
 *.key
-
-# Local storage
 submitted_papers/
 submissions.csv
-
-# Python
+instance/
+*.sqlite*
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
 .pytest_cache/
 venv/
 .venv/
 *.egg-info/
-
-# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
-
-# OS
 .DS_Store
 Thumbs.db
-EOF
+
+# Local extraction inputs and generated exports
+data/input/*
+data/output/*
+!data/input/.gitkeep
+!data/output/.gitkeep
+output/
+*.pem
+node_modules/

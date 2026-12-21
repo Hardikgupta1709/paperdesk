@@ -1,0 +1,10 @@
+{
+  "name": "paperdesk",
+  "private": true,
+  "scripts": {
+    "dev": "python3 -m uvicorn server:create_app --factory --reload --host 127.0.0.1 --port 8000",
+    "start": "python3 -m uvicorn server:create_app --factory --host 127.0.0.1 --port 8000",
+    "build": "node --check frontend/workflow.js && node --check frontend/app.js && python3 -B scripts/check_build.py",
+    "test": "node tests/test_frontend_workflows.cjs && python3 -B -m unittest discover -s tests -v"
+  }
+}

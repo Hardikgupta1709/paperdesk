@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+const {Machine,tables,LatestTask,requirements}=require('../frontend/workflow.js');
+const wizard=new Machine('paper',tables.wizard);
+assert.equal(wizard.send('BACK'),false);assert(wizard.send('NEXT'));assert.equal(wizard.state,'participants');assert(wizard.send('BACK'));assert.equal(wizard.state,'paper');assert(wizard.send('NEXT'));assert(wizard.send('NEXT'));assert(wizard.send('SUBMIT'));assert.equal(wizard.send('BACK'),false);assert(wizard.send('UNCERTAIN'));assert(wizard.send('RETRY'));assert(wizard.send('SUCCESS'));assert.equal(wizard.state,'complete');assert.equal(wizard.send('SUBMIT'),false);
+const e=new Machine('empty',tables.extraction);assert(e.send('SELECT'));assert(e.send('START'));assert.equal(e.send('START'),false);assert(e.send('INVALIDATE'));assert.equal(e.send('SUCCESS'),false);assert(e.send('SELECT'));assert(e.send('START'));assert(e.send('PARTIAL'));
+const o=new Machine('empty',tables.ownership);assert(o.send('AUTO'));assert(o.send('EDIT'));assert.equal(o.send('AUTO'),false);
+assert.deepEqual(requirements('attendee',0),{paper:'not_required',payment:'not_required'});assert.deepEqual(requirements('student',100),{paper:'required',payment:'required'});
+const task=new LatestTask(),a=task.begin(),b=task.begin();assert(a.signal.aborted);assert.equal(task.finish(a.id,true),false);assert(task.finish(b.id,true));task.cancel();assert.equal(task.machine.state,'idle');
+const auth=new Machine('checking',tables.auth);assert(auth.send('ANONYMOUS'));assert(auth.send('LOGIN'));assert(auth.send('AUTHENTICATED'));assert(auth.send('EXPIRE'));assert.equal(auth.state,'anonymous');
+const editor=new Machine('closed',tables.editor);assert(editor.send('OPEN'));assert(editor.send('DIRTY'));assert(editor.send('SAVE'));assert.equal(editor.send('CLOSE'),false);assert(editor.send('FAIL'));assert(editor.send('CLOSE'));
+console.log('Frontend state-transition checks passed.');
+
+const {publicRoute,selectedConference,filterEvents}=require('../frontend/workflow.js');
+const route=url=>{const u=new URL(url,"http://localhost");return publicRoute(u.pathname,u.searchParams);};
+assert.equal(route("/"),"/events");
+assert.equal(route("/?view=events"),"/events");
+assert.equal(route("/registration"),"/events");
+assert.equal(route("/registration?event="),"/events");
+assert.equal(route("/registration?event=2026"),"/registration");
+assert.equal(route("/registration?view=tools"),"/tools");
+const events=[{id:"2026",name:"Workshop",venue:"Jaipur",open:true},{id:"2025",name:"Seminar",open:false}];
+assert.equal(selectedConference(events,"2026"),events[0]);
+assert.equal(selectedConference(events,"2025"),undefined);
+assert.equal(selectedConference(events,"unknown"),undefined);
+assert.deepEqual(filterEvents(events,"JAIPUR","open"),[events[0]]);
+assert.deepEqual(filterEvents(events,"","closed"),[events[1]]);
+assert.deepEqual(filterEvents(events,"seminar","open"),[]);
+console.log('Event selection and search checks passed.');
+
+assert.equal(requirements('student',0).payment,'not_required');
+assert.equal(requirements('attendee',0.01).payment,'required');

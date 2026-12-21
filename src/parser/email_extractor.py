@@ -1,88 +1,20 @@
-"""
-Email extractor for PDF research papers
-"""
+"""Extract searchable PDF text and unique email addresses."""
 import re
-from typing import List
-
-try:
-    import fitz  # PyMuPDF
-    PYMUPDF_AVAILABLE = True
-except ImportError:
-    PYMUPDF_AVAILABLE = False
-    try:
-        from PyPDF2 import PdfReader
-        PYPDF2_AVAILABLE = True
-    except ImportError:
-        PYPDF2_AVAILABLE = False
+from pathlib import Path
+from .documents import open_pdf
 
 
 def extract_full_text(pdf_path: str) -> str:
-    """
-    Extracts all text content from a PDF file.
-    Tries PyMuPDF first (better), falls back to PyPDF2.
-    
-    Args:
-        pdf_path: The file path to the PDF document.
-    
-    Returns:
-        A single string containing all text from the PDF.
-    """
-    #  PyMuPDF  
-    if PYMUPDF_AVAILABLE:
-        try:
-            full_text = ""
-            doc = fitz.open(pdf_path)
-            for page in doc:
-                full_text += page.get_text()
-            doc.close()
-            return full_text
-        except Exception as e:
-            print(f"⚠️ Error extracting text with PyMuPDF: {e}")
-    
-
-    if PYPDF2_AVAILABLE:
-        try:
-            full_text = ""
-            with open(pdf_path, 'rb') as file:
-                pdf = PdfReader(file)
-                for page in pdf.pages:
-                    page_text = page.extract_text()
-                    if page_text:
-                        full_text += page_text + "\n"
-            return full_text
-        except Exception as e:
-            print(f"⚠️ Error extracting text with PyPDF2: {e}")
-    
-    print("❌ No PDF library available (install PyMuPDF or PyPDF2)")
-    return ""
+    with open_pdf(Path(pdf_path).read_bytes()) as document:
+        return "\n".join(page.get_text() for page in document)
 
 
-def find_emails(text: str) -> List[str]:
-    """
-    Finds all unique email addresses in a block of text using regex.
-    
-    Args:
-        text: The string to search for emails.
-    
-    Returns:
-        A list of unique email addresses found in the text.
-    """
-    if not text:
-        return []
-    
-    #  email regex pattern
-    # Matches: username@domain.tld
-    email_regex = r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
-    
-    found_emails = re.findall(email_regex, text)
-    
-    # Return unique emails (preserve order)
+def find_emails(text: str) -> list[str]:
+    found = re.findall(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", text or "")
     seen = set()
-    unique_emails = []
-    for email in found_emails:
-        email_lower = email.lower()
-        if email_lower not in seen:
-            seen.add(email_lower)
-            unique_emails.append(email)
-    
-    return unique_emails
+    result = []
+    for email in found:
+        if email.lower() not in seen:
+            seen.add(email.lower())
+            result.append(email)
+    return result

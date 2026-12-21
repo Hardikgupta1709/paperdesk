@@ -1,503 +1,113 @@
-# PDF Metadata Extractor
+# Paperdesk
 
-> An intelligent tool for extracting structured metadata from research papers and PDF documents using machine learning-powered document understanding.
+Paperdesk handles conference registration for authors with accepted papers and for attendees. Organizers can run several events from one installation, set fees by category, collect manuscripts and payment receipts, and follow each registration through review and corrections.
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![GROBID](https://img.shields.io/badge/GROBID-0.8.0-green)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.30%2B-red)
+[Quick start](#quick-start) · [Try a sample](#try-a-sample) · [Organizer guide and API](docs/operations.md) · [Workflow rules](STATE_MACHINES.md)
 
----
+![University campus illustration from the Paperdesk events page](frontend/campus.webp)
 
-## Overview
+## How registration works
 
-This tool automatically extracts valuable information from PDF documents, with particular focus on academic research papers. It leverages GROBID , a machine learning library trained on millions of scientific documents, to intelligently parse and structure document content.
+1. **Choose an event.** Search the event list, select an open conference and choose a registration category. The conference panel shows dates, venue, organizer contact and the fee for that category.
+2. **Upload the paper.** Authors enter their conference paper ID and upload a PDF. Paperdesk fills in the title, abstract, keywords, authors, affiliations and corresponding email where available. Authors can edit the results. Attendees skip this step.
+3. **Add participant and payment details.** A free category skips payment. A paid category requires a receipt, a transaction ID or UTR, and an amount covering the fee.
+4. **Review and submit.** Save the registration ID and private tracking code. Use both to check the decision, read organizer feedback or submit requested corrections.
 
-### Key Features
+The organizer can restrict an event to a private list of accepted paper IDs. Duplicate paper and transaction IDs are blocked within each event. The original fee is preserved if prices change after registration.
 
-The extractor identifies and extracts:
+## Quick start
 
-- **Title** - Document title and heading structure
-- **Authors** - Complete list of authors with proper name parsing
-- **Email Addresses** - Contact information embedded in the document
-- **Publication Date** - Publishing information
+### Docker Compose
 
-### Use Cases
-
-This tool is designed for:
-
-- **Academic Researchers** - Cataloging and organizing large collections of research papers
-- **Digital Libraries** - Building searchable databases and metadata catalogs
-- **Literature Review** - Systematic analysis of multiple papers for meta-research
-- **Citation Management** - Extracting bibliographic information automatically
-- **Contact Discovery** - Finding author contact information for collaboration
-
----
-
-## Technical Architecture
-
-The extraction pipeline follows a three-stage process:
-
-```
-Step 1: Document Upload
-        |
-        v
-Step 2: GROBID Processing
-        - Machine learning-based document analysis
-        - Layout understanding and section identification
-        - Structural element recognition
-        |
-        v
-Step 3: Metadata Extraction
-        - Title and author parsing
-        - Abstract identification
-        - Reference extraction
-        |
-        v
-Step 4: Text Processing
-        - Full text extraction
-        - Email pattern matching
-        - Contact information discovery
-        |
-        v
-Step 5: Output Generation
-        - JSON structured data
-        - CSV tabular format
-        - Web interface display
-```
-
-### Technology Stack
-
-- **GROBID 0.8.0** - Machine learning document parser
-- **Python 3.8+** - Core processing language
-- **Streamlit** - Web interface framework
-- **Docker** - Containerized GROBID deployment
-- **PyPDF2/pdfplumber** - PDF text extraction libraries
-
----
-
-## Getting Started
-
-### System Requirements
-
-Before installation, ensure your system meets these requirements:
-
-- Python 3.8 or higher
-- Docker 20.10 or higher
-- 4GB RAM minimum (8GB recommended)
-- 3GB available disk space for Docker images
-- Internet connection for initial setup
-
-### Installation Guide
-
-#### Step 1: Verify Python Installation
-
-Open your terminal and check your Python version:
+Docker includes Tesseract and the Python dependencies. Run these commands in a terminal with Git and Docker Compose installed.
 
 ```bash
-python --version
+git clone https://github.com/Hardikgupta1709/Trustnet-Submissions-Form.git
+cd Trustnet-Submissions-Form
+cp .env.example .env
 ```
 
-or
+Set `ADMIN_PASSWORD` in `.env` to a unique password of at least 12 characters. Then start the service.
 
 ```bash
-python3 --version
+docker compose up --build
 ```
 
-You should see output indicating Python 3.8 or higher. If Python is not installed, download it from [python.org](https://www.python.org/downloads/).
+Open [Paperdesk](http://localhost:8000/) and select the example conference. Compose binds to localhost and stores registrations and uploads in the `paperdesk-data` volume.
 
-#### Step 2: Install Docker
+### Python
 
-Docker is required to run the GROBID server. Check if Docker is installed:
+Use Python 3.10 or later. Install Tesseract for image receipts and scanned PDFs with `brew install tesseract` on macOS or `sudo apt install tesseract-ocr tesseract-ocr-eng fonts-dejavu-core` on Ubuntu.
+
+From the repository root in Bash or Zsh, run the following. The password prompt keeps the secret out of shell history.
 
 ```bash
-docker --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-api.txt
+export ADMIN_PASSWORD="$(python -c 'from getpass import getpass; print(getpass("Organizer password (12+ characters): "))')"
+python app.py
 ```
 
-If Docker is not installed, download the appropriate version:
-- **macOS**: [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop)
-- **Windows**: [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop)
-- **Linux**: Follow the installation instructions for your distribution from [Docker Documentation](https://docs.docker.com/engine/install/)
+The Python launcher reads environment variables from the shell. Compose reads `.env`. FastAPI serves the HTML, CSS and JavaScript directly, so the application can run without Node.js.
 
-#### Step 3: Clone the Repository
+## Try a sample
 
-Using Git:
-```bash
-git clone https://github.com/yourusername/pdf-metadata-extractor.git
-cd pdf-metadata-extractor
-```
+Open [Document tools](http://localhost:8000/registration?view=tools), choose **Research paper** or **Payment receipt**, then select **Run sample extraction**. The [six synthetic examples](frontend/samples/) cover text PDFs, scanned PDFs, PNG and JPEG. Inspect the fields and structured JSON without creating a registration.
 
-Or download and extract the ZIP file from the repository.
+| Document | Processing | Upload limits |
+| --- | --- | --- |
+| Research paper | GROBID first when configured. PyMuPDF fills missing fields, with Tesseract for scanned pages. | PDF up to 12 MB and 100 pages |
+| Payment receipt | Local PDF text extraction or Tesseract OCR for images and scans. Detects payment references, amount, currency, date, time, method and other available details. | PDF up to 8 MB and 5 pages, or PNG/JPEG up to 8 MB and 20 megapixels |
 
-#### Step 4: Set Up Virtual Environment
+To use GROBID, set `GROBID_URL` to a trusted service base URL reachable from the application. For example, use `http://localhost:8070` when both processes run directly on the same computer. Inside a container, use a hostname reachable from that container. Leave the setting empty for local extraction only. Configured GROBID services receive manuscript PDFs. Receipts are processed locally.
 
-Create an isolated Python environment for the project:
-
-```bash
-python -m venv venv
-```
-
-Activate the virtual environment:
-
-**macOS/Linux:**
-```bash
-source venv/bin/activate
-```
-
-**Windows:**
-```bash
-venv\Scripts\activate
-```
-
-When activated, your command prompt will show `(venv)` at the beginning.
-
-#### Step 5: Install Python Dependencies
-
-Install all required packages:
+You can also run the parsers from the command line with the Python environment activated.
 
 ```bash
-pip install -r requirements.txt
+python main.py frontend/samples/sample-paper.pdf
+python main.py frontend/samples/sample-receipt.png --receipt
 ```
 
-This installs:
-- requests (HTTP client for GROBID API)
-- PyPDF2 (PDF processing)
-- pdfplumber (Advanced PDF text extraction)
-- streamlit (Web interface)
+Pass `--grobid-url` to enable GROBID for a CLI paper extraction or `--output-dir ./output` to save JSON and CSV results.
 
-#### Step 6: Configure GROBID Server
+## Run a conference
 
-The configuration file is located at `config/config.ini`. By default, it points to:
+| Page | What to do |
+| --- | --- |
+| [Organizer portal](http://localhost:8000/admin) | Sign in, edit or close the example event, then create your conference under **Events & fees**. Set the currency, category fees and payment instructions before opening registration. |
+| [Events](http://localhost:8000/) | Check the published details and test each registration category before sharing the event link. |
+| [Track submission](http://localhost:8000/status) | Participants use their ID and private code to view status or respond to a correction request. |
 
-```ini
-[GROBID]
-server = http://localhost:8070
-```
+**Payment review is manual.** OCR reads what a receipt displays. Organizers must reconcile paid registrations with official payment records and record a verification decision before approval. Paperdesk does not collect funds.
 
-Modify this if you're running GROBID on a different host or port.
+Organizers can download protected documents, review change history and export filtered registrations as CSV. [Google Drive and Sheets export](docs/operations.md#optional-google-drive-and-sheets-export) is optional and organizer-initiated.
 
-#### Step 7: Start GROBID Server
+## Development and testing
 
-Open a new terminal window and run:
+With the Python environment active and Node.js 22 installed, run the checks from the repository root. No npm package installation is required.
 
 ```bash
-docker run -t --rm -p 8070:8070 --platform linux/amd64 lfoppiano/grobid:0.8.0
+npm run build
+npm test
 ```
 
-**Note**: The first run will download approximately 2GB of data. Subsequent starts are instantaneous.
+The build checks syntax and frontend assets. Tests exercise registration, corrections, payment rules, workflow transitions, SQLite recovery, PDF parsing and OCR with isolated data. Image tests require Tesseract and a supported TrueType font. CI also builds the Docker image.
 
-Keep this terminal window open. GROBID must be running for the extractor to function.
+| Code | Responsibility |
+| --- | --- |
+| [server.py](server.py) | FastAPI routes, upload validation, sessions and access control |
+| [frontend/](frontend/) | Participant and organizer interfaces, client-side workflows and sample documents |
+| [src/parser/](src/parser/) | GROBID client, PDF metadata, receipt recognition and OCR |
+| [src/registration/](src/registration/) | SQLite storage, workflow rules and optional cloud export |
+| [tests/](tests/) | API, frontend, parser and persistence tests |
 
-#### Step 8: Verify GROBID Status
+## Deployment and upgrades
 
-In your original terminal (with virtual environment activated), test the connection:
+The default setup uses a single application instance and SQLite. Back up the database and uploaded documents before upgrades. Native Python runs store them in `instance/paperdesk.sqlite3` by default. Use `DATABASE_PATH` to choose another location. Removing the Compose volume deletes the stored registrations.
 
-```bash
-curl http://localhost:8070/api/isalive
-```
+Before public deployment, configure HTTPS, set `APP_ORIGIN` to the public origin and enable `COOKIE_SECURE=true`. Keep credentials, databases, real receipts and participant exports out of version control.
 
-Expected response: `true`
+**Upgrading from the Streamlit prototype?** Back up existing CSV records and uploads separately. Paperdesk does not import them automatically. The [original interface](legacy_streamlit.py) is retained for reference. Use `app.py` for the current application.
 
----
-
-## Usage Instructions
-
-### Web Interface (Recommended)
-
-The Streamlit web interface provides an intuitive graphical interface for document processing.
-
-#### Starting the Application
-
-```bash
-streamlit run app.py
-```
-
-The application will automatically open in your default browser at `http://localhost:8501`.
-
-#### Processing Documents
-
-1. Use the file uploader to select a PDF document
-2. Click "Extract Metadata" to begin processing
-3. Review the extracted information displayed on screen
-4. Download results in JSON or CSV format as needed
-
-### Command Line Interface
-
-The command line interface is suitable for batch processing and automation.
-
-#### Basic Usage
-
-```bash
-python main.py path/to/your/document.pdf
-```
-
-#### With Custom Output Directory
-
-```bash
-python main.py path/to/document.pdf --output_dir custom/output/path
-```
-
-#### Output Files
-
-Results are saved in the specified output directory (default: `data/output/`):
-- `document_name.json` - Structured JSON format
-- `document_name.csv` - Tabular CSV format
-
-### Batch Processing
-
-Process multiple PDFs in a directory:
-
-```bash
-for pdf in data/input/*.pdf; do
-    python main.py "$pdf"
-done
-```
-
----
-
-## Project Structure
-
-```
-pdf-metadata-extractor/
-│
-├── main.py                      # Command-line entry point
-├── app.py                       # Streamlit web interface
-├── requirements.txt             # Python package dependencies
-├── README.md                    # Project documentation
-│
-├── config/
-│   └── config.ini              # GROBID server configuration
-│
-├── src/
-│   ├── __init__.py
-│   ├── parser/
-│   │   ├── __init__.py
-│   │   ├── grobid_client.py    # GROBID API integration
-│   │   └── email_extractor.py  # Text and email extraction
-│   └── utils/
-│       ├── __init__.py
-│       └── file_utils.py       # File I/O operations
-│
-└── data/
-    ├── input/                   # Source PDF documents
-    └── output/                  # Extracted metadata results
-```
-
----
-
-## Configuration
-
-### GROBID Server Settings
-
-Edit `config/config.ini` to modify the GROBID server location:
-
-```ini
-[GROBID]
-server = http://localhost:8070
-```
-
-For remote GROBID installations, update the URL accordingly:
-
-```ini
-[GROBID]
-server = http://remote-server.com:8070
-```
-
-### Python Path Configuration
-
-The application automatically adds the `src` directory to the Python path. If you encounter import issues, verify that all `__init__.py` files exist in:
-- `src/`
-- `src/parser/`
-- `src/utils/`
-
----
-
-## Troubleshooting
-
-### Port Conflict (8070 already in use)
-
-**Symptom**: Error message indicating port 8070 is already allocated
-
-**Solution**: 
-```bash
-# Check if GROBID is already running
-curl http://localhost:8070/api/isalive
-
-# If you need to restart, find and stop the existing container
-docker ps
-docker stop <container_id>
-
-# Start a fresh instance
-docker run -t --rm -p 8070:8070 --platform linux/amd64 lfoppiano/grobid:0.8.0
-```
-
-### Missing Python Modules
-
-**Symptom**: `ModuleNotFoundError` when running the application
-
-**Solution**:
-```bash
-# Ensure virtual environment is activated
-source venv/bin/activate  # macOS/Linux
-venv\Scripts\activate     # Windows
-
-# Reinstall dependencies
-pip install -r requirements.txt
-```
-
-### Empty or Incomplete Extraction Results
-
-**Possible Causes**:
-
-1. **Scanned Documents**: GROBID works optimally with text-based PDFs. Scanned images require OCR preprocessing.
-
-2. **GROBID Server Not Running**: Verify server status with `curl http://localhost:8070/api/isalive`
-
-3. **Malformed PDF**: Try processing a known-good document to verify the system is functioning:
-   ```bash
-   curl -o data/input/test.pdf "https://arxiv.org/pdf/1706.03762.pdf"
-   python main.py data/input/test.pdf
-   ```
-
-### Import Errors in Streamlit
-
-**Symptom**: Module import failures when running `streamlit run app.py`
-
-**Solution**:
-```bash
-# Clear Python cache
-find . -type d -name "__pycache__" -exec rm -rf {} +
-
-# Restart Streamlit
-streamlit run app.py
-```
-
-### Docker Performance Issues
-
-**Symptom**: Slow GROBID processing or timeouts
-
-**Solution**: Allocate more resources to Docker:
-```bash
-docker run -t --rm -p 8070:8070 --memory="4g" --cpus="2" lfoppiano/grobid:0.8.0
-```
-
----
-
-## Advanced Usage
-
-### Custom GROBID Configuration
-
-For advanced users who need to customize GROBID settings, you can mount a custom configuration:
-
-```bash
-docker run -t --rm -p 8070:8070 \
-    -v /path/to/custom/config:/opt/grobid/grobid-home/config \
-    lfoppiano/grobid:0.8.0
-```
-
-### API Integration
-
-The extraction functionality can be integrated into other Python applications:
-
-```python
-from parser.grobid_client import parse_pdf_with_grobid, extract_metadata_from_tei
-from parser.email_extractor import extract_full_text, find_emails
-
-# Process a PDF
-tei_xml = parse_pdf_with_grobid('document.pdf', 'http://localhost:8070')
-metadata = extract_metadata_from_tei(tei_xml)
-
-# Extract emails
-full_text = extract_full_text('document.pdf')
-emails = find_emails(full_text)
-metadata['emails'] = emails
-```
-
----
-
-## Performance Considerations
-
-### Processing Speed
-
-- Average processing time: 2-5 seconds per document
-- Batch processing: Approximately 700-1000 documents per hour
-- Network latency to GROBID server affects performance
-
-### Resource Usage
-
-- GROBID container: ~2GB RAM during processing
-- Python application: ~100-200MB RAM
-- Disk space: ~50MB per 1000 processed documents (output files)
-
-### Optimization Tips
-
-1. Run GROBID on a dedicated server for production use
-2. Use batch processing for large document collections
-3. Implement parallel processing for multi-core systems
-4. Cache results to avoid reprocessing unchanged documents
-
----
-
-## Dependencies
-
-### Core Requirements
-
-```
-requests>=2.31.0       # HTTP client for GROBID API
-PyPDF2>=3.0.0         # PDF document processing
-pdfplumber>=0.10.0    # Advanced PDF text extraction
-streamlit>=1.30.0     # Web interface framework
-```
-
-### Optional Enhancements
-
-```
-Pillow>=10.0.0        # Image processing support
-watchdog>=3.0.0       # File system monitoring
-```
-
----
-
-## Contributing
-
-Contributions to improve the project are welcome. Please follow these guidelines:
-
-### Development Setup
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature-name`
-3. Make your changes with appropriate tests
-4. Ensure code follows PEP 8 style guidelines
-5. Commit with descriptive messages: `git commit -m 'Add feature: description'`
-6. Push to your fork: `git push origin feature/your-feature-name`
-7. Submit a pull request with detailed description
-
-
-### Testing
-
-Before submitting a pull request:
-- Test with multiple PDF types (text-based, scanned, mixed)
-- Verify both CLI and web interfaces function correctly
-- Ensure no regression in existing functionality
-
----
-
-## License
-
-This project is licensed under the MIT License. See the LICENSE file for complete terms.
-
----
-
-## Acknowledgments
-
-This project builds upon the work of:
-
-- **GROBID Team** - For developing and maintaining the core document parsing engine
-- **Streamlit** - For providing an excellent framework for rapid web application development
-- **Python PDF Processing Community** - For tools like PyPDF2 and pdfplumber
-
----
-
-
-**Developed and maintained by SDC - Hardik Gupta**
-
-
+See the [operations guide](docs/operations.md) for environment variables, API routes and deployment limits, and the [workflow reference](STATE_MACHINES.md) for transitions, version checks and recovery.

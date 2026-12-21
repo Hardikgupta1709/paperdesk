@@ -1,28 +1,15 @@
-# src/utils/file_utils.py
-
+"""Serializable extraction outputs without a dataframe dependency."""
+import csv
 import json
-import pandas as pd
-from typing import Dict, Any
+from pathlib import Path
 
-def save_to_json(data: Dict[str, Any], output_path: str):
-    """
-    Saves a dictionary to a JSON file.
-    """
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
 
-def save_to_csv(data: Dict[str, Any], output_path: str):
-    """
-    Saves a dictionary to a CSV file using pandas.
-    """
-    # Pandas DataFrame is well-suited for tabular data like CSV.
-    # We need to handle list-like data by converting it to a string.
-    processed_data = {}
-    for key, value in data.items():
-        if isinstance(value, list):
-            processed_data[key] = "; ".join(map(str, value))
-        else:
-            processed_data[key] = value
-            
-    df = pd.DataFrame([processed_data])
-    df.to_csv(output_path, index=False, encoding='utf-8')
+def save_to_json(data, output_path):
+    Path(output_path).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+
+
+def save_to_csv(data, output_path):
+    with open(output_path,"w",newline="",encoding="utf-8") as output:
+        writer=csv.DictWriter(output,fieldnames=list(data))
+        writer.writeheader()
+        writer.writerow({k:"; ".join(map(str,v)) if isinstance(v,list) else v for k,v in data.items()})
