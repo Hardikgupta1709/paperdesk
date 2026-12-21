@@ -30,7 +30,12 @@ def parse_pdf_with_grobid(data: bytes, grobid_server: str, max_retries: int=3)->
                 value=b"".join(chunks).decode("utf-8")
                 machine.move("succeeded")
                 return value
-        except (requests.Timeout,requests.ConnectionError) as exc:
+        except requests.ReadTimeout:
+            # The service accepted the request but exceeded its processing budget.
+            # Avoid spending another 25 seconds on a potentially overloaded server.
+            machine.fail()
+            raise
+        except (requests.ConnectTimeout,requests.ConnectionError) as exc:
             last=exc
         except requests.HTTPError as exc:
             if exc.response is None or exc.response.status_code not in (429,502,503,504):
@@ -42,7 +47,7 @@ def parse_pdf_with_grobid(data: bytes, grobid_server: str, max_retries: int=3)->
             raise
         if attempt+1<attempts:
             machine.move("retry_wait")
-            time.sleep(min(2**attempt,4))
+            time.sleep(min(3 * 2**attempt, 6))
         else:
             machine.fail()
     raise RuntimeError("GROBID could not process the paper") from last

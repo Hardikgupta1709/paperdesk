@@ -149,7 +149,7 @@ PAPER_FIELDS = ("title", "authors", "emails", "affiliations", "abstract", "keywo
 
 
 def grobid_metadata(data: bytes, url: str) -> dict:
-    tei = parse_pdf_with_grobid(data, url, max_retries=1)
+    tei = parse_pdf_with_grobid(data, url, max_retries=3)
     result = extract_metadata_from_tei(tei)
     # Only return header metadata. Never send the paper body to the browser.
     result["emails"] = find_emails(" ".join(result.get("emails") or []))

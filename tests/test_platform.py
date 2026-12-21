@@ -128,6 +128,19 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(result["title"], "Header title")
         self.assertNotIn("body_text", result)
 
+    @patch("src.parser.grobid_client.time.sleep")
+    @patch("src.parser.grobid_client.requests.post")
+    def test_grobid_cold_start_retry(self, post, sleep):
+        import requests
+        from src.parser.grobid_client import parse_pdf_with_grobid
+        response=post.return_value.__enter__.return_value
+        response.status_code=200
+        response.iter_content.return_value=[b"<TEI/>"]
+        post.side_effect=[requests.ConnectionError("warming up"),post.return_value]
+        self.assertEqual(parse_pdf_with_grobid(pdf_bytes(),"http://grobid",max_retries=3),"<TEI/>")
+        self.assertEqual(post.call_count,2)
+        sleep.assert_called_once_with(3)
+
     def test_grobid_optional_and_fallback(self):
         with patch.dict(os.environ,{"GROBID_URL":"http://localhost:8070"}):
             with patch("src.parser.paper.parse_pdf_with_grobid") as grobid:
