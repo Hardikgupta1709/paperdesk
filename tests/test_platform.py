@@ -4,6 +4,7 @@ import io
 import json
 import os
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -104,6 +105,36 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(read.call_args.kwargs["psm"],7)
         with patch("src.parser.documents._tesseract",return_value="250"):
             self.assertEqual(_retry_amount(image,text,rows,_payment_amount,True),text)
+        with patch("src.parser.documents._tesseract",return_value="£90"):
+            self.assertEqual(_retry_amount(image,text,rows,_payment_amount,True),text)
+
+    @unittest.skipUnless(ocr_available(),"Tesseract not installed")
+    def test_dark_phone_receipt_rupee_glyph(self):
+        languages=subprocess.check_output([os.getenv("TESSERACT_CMD","tesseract"),"--list-langs"],text=True)
+        if "hin" not in languages.splitlines():
+            self.skipTest("Hindi OCR language not installed")
+        paths=["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+               "/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc"]
+        font_path=next((p for p in paths if Path(p).exists()),None)
+        if not font_path:
+            self.skipTest("No rupee-capable font")
+        image=Image.new("RGB",(1179,2556),(24,20,31))
+        draw=ImageDraw.Draw(image)
+        latin=ImageFont.truetype(font_path,38)
+        amount=ImageFont.truetype(font_path,48)
+        for x,y,value in [
+            (70,130,"Transaction Successful"),(70,205,"16 December 2026 at 7:33 PM"),
+            (70,390,"Paid to"),(240,475,"EXAMPLE STORE"),(240,540,"synthetic@upi"),
+            (70,705,"Payment Details"),(70,815,"PhonePe Transaction ID"),
+            (70,880,"T12345678901234567"),(70,974,"Debited from"),
+            (210,1057,"SBI XXXXXX1234"),(70,1135,"UTR: 123456789012")]:
+            draw.text((x,y),value,font=latin,fill="white")
+        draw.text((1010,470),"₹50",font=amount,fill="white")
+        draw.text((1010,1050),"₹50",font=amount,fill="white")
+        output=io.BytesIO()
+        image.save(output,format="JPEG",quality=85)
+        result=extract_receipt(output.getvalue())
+        self.assertEqual((result["amount"],result["currency"]),("50","INR"))
 
     def test_tei(self):
         xml='<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt><title>Test</title></titleStmt><sourceDesc><biblStruct><analytic><author><persName><forename>Jane</forename><surname>Doe</surname></persName><affiliation><orgName>University</orgName></affiliation></author></analytic></biblStruct></sourceDesc></fileDesc></teiHeader></TEI>'

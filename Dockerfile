@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATABASE_PATH=/data/paperdesk.sqlite3
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 COPY requirements-api.txt requirements-cloud.txt ./
 RUN pip install --no-cache-dir -r requirements-api.txt -r requirements-cloud.txt
 COPY server.py main.py ./

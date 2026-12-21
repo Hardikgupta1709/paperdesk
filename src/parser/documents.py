@@ -77,7 +77,7 @@ def ocr_image(image: Image.Image) -> str:
     return _tesseract(image)
 
 
-def _tesseract(image: Image.Image, *, boxes=False, psm=6, timeout=25) -> str:
+def _tesseract(image: Image.Image, *, boxes=False, psm=6, timeout=25, language=None) -> str:
     if not ocr_available():
         raise DocumentError("OCR is unavailable on this server. Enter details manually.")
     with TemporaryDirectory() as temp:
@@ -85,7 +85,7 @@ def _tesseract(image: Image.Image, *, boxes=False, psm=6, timeout=25) -> str:
         image.save(path)
         try:
             completed = subprocess.run(
-                [os.getenv("TESSERACT_CMD", "tesseract"), str(path), "stdout", "-l", os.getenv("OCR_LANGUAGE", "eng"), "--psm", str(psm),
+                [os.getenv("TESSERACT_CMD", "tesseract"), str(path), "stdout", "-l", language or os.getenv("OCR_LANGUAGE", "eng"), "--psm", str(psm),
                  *(["tsv"] if boxes else [])],
                 capture_output=True, text=True, timeout=timeout, check=True,
             )
@@ -121,9 +121,10 @@ def _retry_amount(image, text, rows, amount_reader, dark):
     gray = ImageOps.grayscale(image)
     normalized = ImageOps.autocontrast(ImageOps.invert(gray) if dark else gray)
     candidates = []
+    domestic = bool(re.search(r"\b(?:PhonePe|UPI)\b",text,re.I) and re.search(r"\bUTR\b",text,re.I))
     # Indian payment screenshots often put the amount in a separate right-hand
     # column beside the payee. Re-read that small region at higher resolution.
-    if rows and re.search(r"\b(?:PhonePe|UPI)\b",text,re.I) and re.search(r"\bUTR\b",text,re.I):
+    if rows and domestic:
         lines = [" ".join(word for word, _ in row) for row in rows]
         for index, line in enumerate(lines[:-1]):
             if not re.search(r"\bPaid to\b",line,re.I):
@@ -136,21 +137,31 @@ def _retry_amount(image, text, rows, amount_reader, dark):
             height = bottom-top
             if 0 < height < image.height*.10:
                 # Only the far right of the payee line, not the debit/UTR row.
-                crop = normalized.crop((int(image.width*.75),max(0,top-height//2),image.width,min(image.height,bottom+height//2)))
-                crop = ImageOps.expand(crop.resize((crop.width*3,crop.height*3),Image.Resampling.LANCZOS),border=16,fill=255)
-                candidates.extend([(crop,7,True),(crop.point(lambda x: 0 if x<165 else 255),7,True)])
+                right_words = [box for _, box in row if box[0] > image.width*.70]
+                if right_words:
+                    left = max(int(image.width*.70), min(box[0] for box in right_words)-height//2)
+                    right = min(image.width,max(box[0]+box[2] for box in right_words)+height//2)
+                else:
+                    left,right = int(image.width*.75),image.width
+                crop = normalized.crop((left,max(0,top-height//2),right,min(image.height,bottom+height//2)))
+                natural = ImageOps.expand(crop,border=16,fill=255)
+                scaled = ImageOps.expand(crop.resize((crop.width*2,crop.height*2),Image.Resampling.LANCZOS),border=16,fill=255)
+                # Hindi OCR recognizes the rupee glyph directly; English models
+                # often confuse it with punctuation, digits or foreign currencies.
+                candidates.extend([(natural,7,True,"hin"),(scaled,7,True,"hin"),
+                                   (natural,7,True,None),(scaled,7,True,None)])
             break
-    candidates.append((normalized, 11, False))
-    for variant, psm, isolated in candidates:
+    candidates.append((normalized, 11, False, None))
+    for variant, psm, isolated, language in candidates:
         try:
-            retry = _tesseract(variant,psm=psm,timeout=8)
+            retry = _tesseract(variant,psm=psm,timeout=5,language=language)
         except DocumentError:
             continue
         if isolated:
             # Require a currency-like token, not a bare number, in the crop.
             retry = "PhonePe\nPaid to\n" + retry + "\nUTR: 000000000000"
         candidate_amount, candidate_currency = amount_reader(retry)
-        if candidate_amount and candidate_currency and (not amount or amount == candidate_amount):
+        if candidate_amount and candidate_currency and (not amount or amount == candidate_amount) and (not domestic or candidate_currency=="INR"):
             return "Amount: " + candidate_currency + " " + candidate_amount + "\n" + text
     return text
 
