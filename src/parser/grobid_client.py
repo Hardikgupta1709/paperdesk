@@ -8,7 +8,7 @@ from .workflow import Pipeline, RETRY
 MAX_TEI_BYTES=10*1024*1024
 NS={"tei":"http://www.tei-c.org/ns/1.0"}
 
-def parse_pdf_with_grobid(pdf_path: str,grobid_server: str,max_retries: int=3)->str:
+def parse_pdf_with_grobid(data: bytes, grobid_server: str, max_retries: int=3)->str:
     url=grobid_server.rstrip("/")+"/api/processFulltextDocument"
     last=None
     attempts=max(1,min(max_retries,3))
@@ -16,21 +16,20 @@ def parse_pdf_with_grobid(pdf_path: str,grobid_server: str,max_retries: int=3)->
     for attempt in range(attempts):
         machine.move("requesting")
         try:
-            with open(pdf_path,"rb") as file:
-                with requests.post(url,files={"input":("paper.pdf",file,"application/pdf")},
-                                   timeout=(5,25),stream=True,allow_redirects=False) as response:
-                    response.raise_for_status()
-                    if response.status_code!=200:
-                        raise ValueError("GROBID did not return a document")
-                    chunks=[];size=0
-                    for chunk in response.iter_content(65536):
-                        size+=len(chunk)
-                        if size>MAX_TEI_BYTES:
-                            raise ValueError("GROBID response exceeded allowed size")
-                        chunks.append(chunk)
-                    value=b"".join(chunks).decode("utf-8")
-                    machine.move("succeeded")
-                    return value
+            with requests.post(url,files={"input":("paper.pdf",data,"application/pdf")},
+                               timeout=(5,25),stream=True,allow_redirects=False) as response:
+                response.raise_for_status()
+                if response.status_code!=200:
+                    raise ValueError("GROBID did not return a document")
+                chunks=[];size=0
+                for chunk in response.iter_content(65536):
+                    size+=len(chunk)
+                    if size>MAX_TEI_BYTES:
+                        raise ValueError("GROBID response exceeded allowed size")
+                    chunks.append(chunk)
+                value=b"".join(chunks).decode("utf-8")
+                machine.move("succeeded")
+                return value
         except (requests.Timeout,requests.ConnectionError) as exc:
             last=exc
         except requests.HTTPError as exc:
@@ -54,21 +53,18 @@ def extract_text_from_element(element):
 def unique(values):
     return list(dict.fromkeys(value for value in values if value))
 
-def extract_title_from_tei(root,ns=NS):
+def _header_title(header):
     # Only header titles, never titles from cited references.
-    header=root.find(".//tei:teiHeader",ns)
-    if header is None:
-        header=root
     for path in (".//tei:titleStmt/tei:title[@type='main']", ".//tei:titleStmt/tei:title",
                  ".//tei:sourceDesc//tei:analytic/tei:title[@type='main']", ".//tei:sourceDesc//tei:analytic/tei:title"):
-        title=extract_text_from_element(header.find(path,ns))
+        title=extract_text_from_element(header.find(path,NS))
         if title:
             return title
     return None
 
-def extract_metadata_from_tei(tei_xml: str,debug: bool=False)->dict:
+def extract_metadata_from_tei(tei_xml: str)->dict:
     result={"title":None,"authors":[],"abstract":None,"keywords":[],"publication_date":None,
-            "body_text":None,"emails":[],"affiliations":[]}
+            "emails":[],"affiliations":[]}
     if not tei_xml or len(tei_xml)>MAX_TEI_BYTES or "<!DOCTYPE" in tei_xml.upper():
         return result
     try:
@@ -83,7 +79,7 @@ def extract_metadata_from_tei(tei_xml: str,debug: bool=False)->dict:
     header=root.find(".//tei:teiHeader",NS)
     if header is None:
         return result
-    result["title"]=extract_title_from_tei(root)
+    result["title"]=_header_title(header)
     authors=header.findall(".//tei:sourceDesc//tei:analytic/tei:author",NS) or header.findall(".//tei:sourceDesc//tei:author",NS) or header.findall(".//tei:titleStmt/tei:author",NS)
     names=[]
     for author in authors:
@@ -107,7 +103,4 @@ def extract_metadata_from_tei(tei_xml: str,debug: bool=False)->dict:
     date=header.find(".//tei:publicationStmt/tei:date",NS)
     if date is not None:
         result["publication_date"]=date.get("when") or extract_text_from_element(date)
-    body=root.find(".//tei:text/tei:body",NS)
-    if body is not None:
-        result["body_text"]=extract_text_from_element(body)[:2000]
     return result

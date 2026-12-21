@@ -2,7 +2,7 @@
 
 Paperdesk handles conference registration for authors with accepted papers and for attendees. Organizers can run several events from one installation, set fees by category, collect manuscripts and payment receipts, and follow each registration through review and corrections.
 
-[Quick start](#quick-start) · [Try a sample](#try-a-sample) · [Organizer guide and API](docs/operations.md) · [Workflow rules](STATE_MACHINES.md)
+[Quick start](#quick-start) · [Try a sample](#try-a-sample) · [Organizer guide and API](docs/operations.md) · [Workflow rules](src/registration/workflows.py)
 
 ![University campus illustration from the Paperdesk events page](frontend/campus.webp)
 
@@ -108,6 +108,6 @@ The default setup uses a single application instance and SQLite. Back up the dat
 
 Before public deployment, configure HTTPS, set `APP_ORIGIN` to the public origin and enable `COOKIE_SECURE=true`. Keep credentials, databases, real receipts and participant exports out of version control.
 
-**Upgrading from the Streamlit prototype?** Back up existing CSV records and uploads separately. Paperdesk does not import them automatically. The [original interface](legacy_streamlit.py) is retained for reference. Use `app.py` for the current application.
+If you are migrating from a CSV-based installation, back up the original records and uploads separately. Paperdesk does not import them automatically.
 
-See the [operations guide](docs/operations.md) for environment variables, API routes and deployment limits, and the [workflow reference](STATE_MACHINES.md) for transitions, version checks and recovery.
+See the [operations guide](docs/operations.md) for environment variables, API routes and deployment limits, and the [workflow rules](src/registration/workflows.py) for the allowed event, review, payment and export transitions.

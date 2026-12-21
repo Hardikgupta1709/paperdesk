@@ -14,12 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .workflows import (
-    ReviewState, EventState, PaymentState, ExportState, TransitionError,
+    TransitionError,
     EVENT_TRANSITIONS, allowed_event, allowed_review, allowed_payment, check_review, check_correction, check_export,
 )
 
 CATEGORIES = ("student", "academic", "industry", "attendee")
-STATUSES = tuple(x.value for x in ReviewState)
 EXPORT_LEASE = 900
 
 

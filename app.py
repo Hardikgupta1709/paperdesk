@@ -1,4 +1,4 @@
-"""Compatibility launcher for the Paperdesk web platform (formerly Streamlit)."""
+"""Start the Paperdesk web application on the configured host and port."""
 import os
 import uvicorn
 

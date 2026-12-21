@@ -30,7 +30,6 @@ from src.registration import cloud
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger("paperdesk")
 Category = Literal["student","academic","industry","attendee"]
-State = ReviewState
 
 
 class StrictModel(BaseModel):
@@ -112,7 +111,7 @@ class Lookup(StrictModel):
     tracking_code: str = Field(min_length=16,max_length=100)
 
 class Review(StrictModel):
-    status: State
+    status: ReviewState
     note: str = Field(default="",max_length=2000)
     version: int = Field(ge=1)
     action: Literal["decide", "reopen", "note"] = "decide"

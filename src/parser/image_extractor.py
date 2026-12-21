@@ -103,15 +103,3 @@ def extract_receipt(data: bytes) -> dict:
         warnings.append("The receipt appears to show an unsuccessful or pending transaction.")
     pipeline.move("partial" if not details["transaction_id"] or not details["amount"] else "complete")
     return {**details, "source": source, "warnings": warnings, "pipeline":pipeline.history}
-
-
-def extract_payment_info_from_image(image_file, grobid_server=None, use_tesseract=True, use_easyocr=False):
-    """Compatibility entry point used by the original Streamlit interface."""
-    if hasattr(image_file, "seek"):
-        image_file.seek(0)
-    data = image_file.read() if hasattr(image_file, "read") else bytes(image_file)
-    return extract_receipt(data)
-
-
-def format_payment_details(details):
-    return "\n".join(f"{key.replace('_', ' ').title()}: {value}" for key, value in details.items() if value and key != "warnings")

@@ -41,15 +41,6 @@ class PaymentState(TextState):
     VERIFICATION_FAILED = "verification_failed"
 
 
-class ExportState(TextState):
-    NOT_EXPORTED = "not_exported"
-    EXPORTING = "exporting"
-    PARTIAL = "partially_exported"
-    EXPORTED = "exported"
-    FAILED = "failed"
-    OUT_OF_SYNC = "out_of_sync"
-
-
 REVIEW_TRANSITIONS = {
     "pending": {"approved", "needs_changes", "rejected"},
     "resubmitted": {"approved", "needs_changes", "rejected"},

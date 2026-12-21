@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,3 +20,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: docker build -t paperdesk-test .
+      - name: Check packaged server and extraction samples
+        run: |
+          docker run --rm paperdesk-test python -c 'from server import create_app; create_app()'
+          docker run --rm paperdesk-test python main.py frontend/samples/sample-paper.pdf

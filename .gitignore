@@ -1,39 +1,34 @@
-*.json
-!package.json
-!tsconfig.json
-*.key.json
-client_secret.json
-service-account*.json
-credentials.json
-*-credentials.json
-*.pickle
-.streamlit/
+# Credentials and private configuration
 .env
 .env.*
 !.env.example
 *.key
-submitted_papers/
-submissions.csv
+*.pem
+*.pickle
+*.json
+!package.json
+.streamlit/
+
+# Registrations, documents and local exports
 instance/
 *.sqlite*
+*.db
+submitted_papers/
+submissions.csv
+/data/
+/output/
+
+# Development tools and caches
 __pycache__/
 *.py[cod]
 .pytest_cache/
 venv/
 .venv/
 *.egg-info/
+node_modules/
 .vscode/
 .idea/
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
-
-# Local extraction inputs and generated exports
-data/input/*
-data/output/*
-!data/input/.gitkeep
-!data/output/.gitkeep
-output/
-*.pem
-node_modules/

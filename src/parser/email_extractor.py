@@ -1,12 +1,5 @@
-"""Extract searchable PDF text and unique email addresses."""
+"""Find unique email addresses in manuscript text."""
 import re
-from pathlib import Path
-from .documents import open_pdf
-
-
-def extract_full_text(pdf_path: str) -> str:
-    with open_pdf(Path(pdf_path).read_bytes()) as document:
-        return "\n".join(page.get_text() for page in document)
 
 
 def find_emails(text: str) -> list[str]:

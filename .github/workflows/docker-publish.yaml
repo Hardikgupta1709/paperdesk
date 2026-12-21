@@ -1,9 +1,0 @@
-name: Build Paperdesk container
-on:
-  workflow_dispatch:
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t paperdesk:local .

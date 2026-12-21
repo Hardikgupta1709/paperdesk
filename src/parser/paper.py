@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from .documents import clean_lines, open_pdf, ocr_available, ocr_image, render_page, DocumentError
 from .email_extractor import find_emails
@@ -123,10 +121,7 @@ PAPER_FIELDS = ("title", "authors", "emails", "affiliations", "abstract", "keywo
 
 
 def grobid_metadata(data: bytes, url: str) -> dict:
-    with TemporaryDirectory() as temp:
-        path = Path(temp) / "paper.pdf"
-        path.write_bytes(data)
-        tei = parse_pdf_with_grobid(str(path), url, max_retries=1)
+    tei = parse_pdf_with_grobid(data, url, max_retries=1)
     result = extract_metadata_from_tei(tei)
     # Only return header metadata. Never send the paper body to the browser.
     result["emails"] = find_emails(" ".join(result.get("emails") or []))

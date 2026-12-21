@@ -1,12 +1,12 @@
 """Standalone paper and receipt extraction CLI."""
 import argparse
+import csv
 import json
 import os
 from pathlib import Path
 
 from src.parser.paper import extract_paper
 from src.parser.image_extractor import extract_receipt
-from src.utils.file_utils import save_to_json, save_to_csv
 
 
 def main():
@@ -21,11 +21,16 @@ def main():
         if args.grobid_url:
             os.environ["GROBID_URL"]=args.grobid_url
         result=extract_receipt(data) if args.receipt else extract_paper(data,bool(args.grobid_url))
+        output = json.dumps(result, ensure_ascii=False, indent=2)
         if args.output_dir:
-            args.output_dir.mkdir(parents=True,exist_ok=True)
-            save_to_json(result,args.output_dir/(args.file.stem+".json"))
-            save_to_csv(result,args.output_dir/(args.file.stem+".csv"))
-        print(json.dumps(result,ensure_ascii=False,indent=2))
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            (args.output_dir / f"{args.file.stem}.json").write_text(output, encoding="utf-8")
+            with (args.output_dir / f"{args.file.stem}.csv").open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=list(result))
+                writer.writeheader()
+                writer.writerow({key: "; ".join(map(str, value)) if isinstance(value, list) else value
+                                 for key, value in result.items()})
+        print(output)
     except (OSError,ValueError) as exc:
         parser.exit(1,f"Extraction failed: {exc}\n")
 

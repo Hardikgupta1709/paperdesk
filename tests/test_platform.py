@@ -3,7 +3,6 @@ import asyncio
 import io
 import json
 import os
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +78,21 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(result["title"],"Test")
         self.assertEqual(result["authors"],["Jane Doe"])
         self.assertEqual(result["affiliations"],["University"])
+
+    @patch.dict(os.environ, {"GROBID_URL": "http://localhost:8070"})
+    @patch("src.parser.grobid_client.requests.post")
+    def test_grobid_upload_and_header_only(self, post):
+        paper = pdf_bytes()
+        response = post.return_value.__enter__.return_value
+        response.status_code = 200
+        response.iter_content.return_value = [
+            b"<TEI><teiHeader><titleStmt><title>Header title</title></titleStmt></teiHeader>",
+            b"<text><body>Full manuscript text</body></text></TEI>",
+        ]
+        result = extract_paper(paper)
+        self.assertEqual(post.call_args.kwargs["files"]["input"], ("paper.pdf", paper, "application/pdf"))
+        self.assertEqual(result["title"], "Header title")
+        self.assertNotIn("body_text", result)
 
     def test_grobid_optional_and_fallback(self):
         with patch.dict(os.environ,{"GROBID_URL":"http://localhost:8070"}):
