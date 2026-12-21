@@ -11,13 +11,13 @@ CURRENCY = r"(INR|USD|EUR|GBP|Rs\.?|₹|\$|€|£)"
 
 
 def _payment_amount(text: str):
-    # Tesseract's English model often reads ₹ as ~ or %. Only accept such a
+    # Tesseract's English model often reads ₹ as ~, = or %. Only accept such a
     # token in an Indian payment's payee block, never on the account/UTR line.
     if re.search(r"\b(?:PhonePe|UPI)\b", text, re.I) and re.search(r"\bUTR\b", text, re.I):
         payee = re.search(r"\bPaid to\b([^\n]*(?:\n[^\n]*){0,3})", text, re.I)
         if payee:
             block = re.split(r"Payment Details|Debited from|Transaction ID|UTR\b",payee[1],flags=re.I)[0]
-            match = re.search(r"(?<!\S)[~%₹][ \t]*(" + NUMBER + r")[ \t]*$", block, re.M)
+            match = re.search(r"(?<!\S)[~%=₹][ \t]*(" + NUMBER + r")[ \t]*$", block, re.M)
             if match:
                 return match[1].replace(",", ""), "INR"
 

@@ -189,12 +189,12 @@ class ParserTests(unittest.TestCase):
         text = ("9:51\nTransaction Successful\n2 January 2026 at 8:17 PM\nPaid to\n"
                 "Shop {symbol}1,250.50\nshop@pty\nPhonePe Transaction ID\nT123456789012\n"
                 "Debited from\nXXXXXX1111 21250\nUTR: 123456789012\nPowered by YES BANK")
-        for symbol in ("~","%","₹"):
+        for symbol in ("~","%","=","₹"):
             r = extract_payment_details(text.format(symbol=symbol))
             self.assertEqual((r["amount"], r["currency"]), ("1250.50", "INR"))
             self.assertEqual((r["date"], r["time"]), ("2 January 2026", "8:17 PM"))
             self.assertIsNone(r["bank_name"])
-        self.assertIsNone(extract_payment_details("Estimated ~800\nDiscount %20")["amount"])
+        self.assertIsNone(extract_payment_details("Estimated ~800\nDiscount %20\nBalance =50")["amount"])
         self.assertIsNone(extract_payment_details("PhonePe\nPaid to\nStore 1234\nUTR: 123456789012")["amount"])
         self.assertEqual(extract_payment_details("Total £500")["currency"], "GBP")
 
