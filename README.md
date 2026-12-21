@@ -106,6 +106,12 @@ The build checks syntax and frontend assets. Tests exercise registration, correc
 
 The default setup uses a single application instance and SQLite. Back up the database and uploaded documents before upgrades. Native Python runs store them in `instance/paperdesk.sqlite3` by default. Use `DATABASE_PATH` to choose another location. Removing the Compose volume deletes the stored registrations.
 
+### Railway
+
+Deploy from this repository's main branch using the root Dockerfile. Attach a Railway Volume at `/data` to retain registrations and documents across deployments. The Dockerfile leaves volume provisioning to the host; Docker Compose continues to mount its named volume locally.
+
+Configure the service with `ADMIN_PASSWORD` (12+ characters), `DATABASE_PATH=/data/paperdesk.sqlite3`, `PORT=8000`, `COOKIE_SECURE=true`, and `APP_ORIGIN` equal to the generated HTTPS domain. Set the domain target port to 8000 and the health check path to `/api/health`. Leave custom build and start commands unset. Railway mounts volumes as root; if the service cannot write to the mounted volume, its documented permission workaround is `RAILWAY_RUN_UID=0`, which runs the service as root on Railway. See the [Railway volume documentation](https://docs.railway.com/volumes). Keep the volume attached during redeployment.
+
 Before public deployment, configure HTTPS, set `APP_ORIGIN` to the public origin and enable `COOKIE_SECURE=true`. Keep credentials, databases, real receipts and participant exports out of version control.
 
 If you are migrating from a CSV-based installation, back up the original records and uploads separately. Paperdesk does not import them automatically.

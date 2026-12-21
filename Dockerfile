@@ -10,6 +10,6 @@ COPY frontend ./frontend
 RUN groupadd -r paperdesk && useradd -r -g paperdesk paperdesk && mkdir -p /data && chown paperdesk:paperdesk /data
 USER paperdesk
 EXPOSE 8000
-VOLUME ["/data"]
+# Persistent storage is mounted at /data by Compose or the hosting platform.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health',timeout=4)"]
 CMD ["python","-m","uvicorn","server:create_app","--factory","--host","0.0.0.0","--port","8000"]
